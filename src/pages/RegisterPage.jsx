@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState } from 'react';
 import { useNavigate, Link } from 'react-router-dom';
 import {
   Mail,
@@ -8,14 +8,10 @@ import {
   Eye,
   EyeOff,
   ArrowRight,
-  ArrowLeft,
   Truck,
   ShieldCheck,
   Headphones,
-  CheckCircle2,
-  RefreshCw,
 } from 'lucide-react';
-import axiosClient from '../api/axiosClient';
 import { useAuth } from '../context/AuthContext';
 
 function BrandLogo() {
@@ -239,8 +235,6 @@ function BotanicalCorner({ className }) {
 }
 
 export default function RegisterPage() {
-  const [step, setStep] = useState('FORM'); // 'FORM' | 'OTP'
-
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -249,27 +243,29 @@ export default function RegisterPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
 
-  const [otpDigits, setOtpDigits] = useState(['', '', '', '', '', '']);
-  const [countdown, setCountdown] = useState(0);
-  const otpRefs = useRef([]);
-
   const [error, setError] = useState('');
-  const [infoMsg, setInfoMsg] = useState('');
   const [loading, setLoading] = useState(false);
 
   const { register } = useAuth();
   const navigate = useNavigate();
 
-  useEffect(() => {
-    if (countdown <= 0) return;
-    const timer = setInterval(() => setCountdown((prev) => prev - 1), 1000);
-    return () => clearInterval(timer);
-  }, [countdown]);
-
-  const handleRequestOtp = async (e) => {
+  const handleRegister = async (e) => {
     e.preventDefault();
     setError('');
-    setInfoMsg('');
+
+    const trimmedName = fullName.trim();
+    const trimmedPhone = phone.trim();
+    const trimmedEmail = email.trim().toLowerCase();
+
+    if (!trimmedName || !trimmedPhone || !trimmedEmail || !password) {
+      setError('Vui lòng nhập đầy đủ họ tên, SĐT, Gmail và mật khẩu.');
+      return;
+    }
+
+    if (password.length < 6) {
+      setError('Mật khẩu phải có ít nhất 6 ký tự.');
+      return;
+    }
 
     if (password !== confirmPassword) {
       setError('Mật khẩu nhập lại không trùng khớp. Vui lòng kiểm tra lại.');
@@ -278,99 +274,17 @@ export default function RegisterPage() {
 
     setLoading(true);
     try {
-      await axiosClient.post('/auth/send-otp', {
-        email: email.trim(),
-        phone: phone.trim(),
-      });
-      setStep('OTP');
-      setOtpDigits(['', '', '', '', '', '']);
-      setCountdown(60);
-      setInfoMsg(`Mã OTP 6 số đã được gửi tới ${email.trim()}.`);
-      setTimeout(() => otpRefs.current[0]?.focus(), 100);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Không thể gửi mã OTP. Vui lòng kiểm tra lại Gmail.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleResendOtp = async () => {
-    if (countdown > 0 || loading) return;
-    setError('');
-    setLoading(true);
-    try {
-      await axiosClient.post('/auth/send-otp', {
-        email: email.trim(),
-        phone: phone.trim(),
-      });
-      setOtpDigits(['', '', '', '', '', '']);
-      setCountdown(60);
-      setInfoMsg('Đã gửi lại mã OTP mới vào hộp thư Gmail của bạn.');
-      otpRefs.current[0]?.focus();
-    } catch (err) {
-      setError(err.response?.data?.message || 'Chưa thể gửi lại mã OTP lúc này.');
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const handleOtpChange = (index, value) => {
-    const cleanVal = value.replace(/\D/g, '');
-    if (!cleanVal) {
-      const next = [...otpDigits];
-      next[index] = '';
-      setOtpDigits(next);
-      return;
-    }
-
-    if (cleanVal.length > 1) {
-      const chars = cleanVal.slice(0, 6).split('');
-      const next = ['', '', '', '', '', ''];
-      chars.forEach((ch, idx) => {
-        next[idx] = ch;
-      });
-      setOtpDigits(next);
-      const focusIdx = Math.min(chars.length, 5);
-      otpRefs.current[focusIdx]?.focus();
-      return;
-    }
-
-    const next = [...otpDigits];
-    next[index] = cleanVal;
-    setOtpDigits(next);
-
-    if (index < 5) {
-      otpRefs.current[index + 1]?.focus();
-    }
-  };
-
-  const handleOtpKeyDown = (index, e) => {
-    if (e.key === 'Backspace' && !otpDigits[index] && index > 0) {
-      otpRefs.current[index - 1]?.focus();
-    }
-  };
-
-  const handleVerifyAndRegister = async (e) => {
-    e.preventDefault();
-    setError('');
-    const otpCode = otpDigits.join('');
-    if (otpCode.length !== 6) {
-      setError('Vui lòng nhập đầy đủ 6 chữ số OTP từ Gmail.');
-      return;
-    }
-
-    setLoading(true);
-    try {
       await register({
-        fullName: fullName.trim(),
-        phone: phone.trim(),
-        email: email.trim(),
+        fullName: trimmedName,
+        phone: trimmedPhone,
+        email: trimmedEmail,
         password,
-        otp: otpCode,
       });
       navigate('/');
     } catch (err) {
-      setError(err.response?.data?.message || 'Mã OTP không chính xác hoặc đã hết hạn.');
+      setError(
+        err.response?.data?.message || 'Đăng ký không thành công. Vui lòng kiểm tra lại thông tin.'
+      );
     } finally {
       setLoading(false);
     }
@@ -437,38 +351,13 @@ export default function RegisterPage() {
             <BrandLogo />
           </div>
 
-          <div className="text-center mb-3.5">
+          <div className="text-center mb-5">
             <h1 className="font-serif-editorial text-[32px] leading-tight font-bold text-[#47452a]">
-              {step === 'FORM' ? 'Đăng ký thành viên' : 'Xác thực Gmail'}
+              Đăng ký thành viên
             </h1>
             <p className="text-[12.5px] text-[#6e6b4b] mt-1">
-              {step === 'FORM'
-                ? 'Tích điểm ưu đãi và theo dõi đơn hoa theo thời gian thực'
-                : 'Nhập mã OTP 6 chữ số vừa được gửi vào Gmail của bạn'}
+              Tích điểm ưu đãi và theo dõi đơn hoa theo thời gian thực
             </p>
-          </div>
-
-          {/* Thanh tiến trình 2 bước */}
-          <div className="flex items-center justify-center gap-2 mb-3.5 text-[11px] font-medium">
-            <span
-              className={`px-2.5 py-0.5 rounded-full ${
-                step === 'FORM'
-                  ? 'bg-[#585535] text-white'
-                  : 'bg-[#e6decb] text-[#585535]'
-              }`}
-            >
-              1. Thông tin cá nhân
-            </span>
-            <span className="w-6 h-[1px] bg-[#d6ccb9]" />
-            <span
-              className={`px-2.5 py-0.5 rounded-full ${
-                step === 'OTP'
-                  ? 'bg-[#585535] text-white'
-                  : 'bg-[#ebe4d6] text-[#8a8668]'
-              }`}
-            >
-              2. Xác thực OTP
-            </span>
           </div>
 
           {error && (
@@ -476,188 +365,124 @@ export default function RegisterPage() {
               {error}
             </div>
           )}
-          {infoMsg && !error && (
-            <div className="mb-3 bg-[#efe8da] border border-[#d6ccb9] text-[#585535] text-xs px-3.5 py-2 rounded-xl">
-              {infoMsg}
+
+          <form onSubmit={handleRegister} className="space-y-3">
+            {/* Họ và tên */}
+            <div className="relative">
+              <User className="w-[17px] h-[17px] text-[#6e6b4b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="text"
+                autoComplete="name"
+                required
+                value={fullName}
+                onChange={(e) => setFullName(e.target.value)}
+                placeholder="Họ và tên"
+                className="w-full bg-[#fcfaf6] border border-[#e3dacb] focus:border-[#585535] focus:ring-2 focus:ring-[#585535]/15 rounded-xl py-2.5 pl-10 pr-4 text-[13.5px] text-[#3b3922] placeholder-[#9b967e] outline-none transition"
+              />
             </div>
-          )}
 
-          {step === 'FORM' ? (
-            <form onSubmit={handleRequestOtp} className="space-y-3">
-              {/* Họ và tên */}
-              <div className="relative">
-                <User className="w-[17px] h-[17px] text-[#6e6b4b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Họ và tên"
-                  className="w-full bg-[#fcfaf6] border border-[#e3dacb] focus:border-[#585535] focus:ring-2 focus:ring-[#585535]/15 rounded-xl py-2.5 pl-10 pr-4 text-[13.5px] text-[#3b3922] placeholder-[#9b967e] outline-none transition"
-                />
-              </div>
+            {/* Số điện thoại */}
+            <div className="relative">
+              <Phone className="w-[17px] h-[17px] text-[#6e6b4b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="tel"
+                autoComplete="tel"
+                required
+                value={phone}
+                onChange={(e) => setPhone(e.target.value)}
+                placeholder="Số điện thoại"
+                className="w-full bg-[#fcfaf6] border border-[#e3dacb] focus:border-[#585535] focus:ring-2 focus:ring-[#585535]/15 rounded-xl py-2.5 pl-10 pr-4 text-[13.5px] text-[#3b3922] placeholder-[#9b967e] outline-none transition"
+              />
+            </div>
 
-              {/* Số điện thoại */}
-              <div className="relative">
-                <Phone className="w-[17px] h-[17px] text-[#6e6b4b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="Số điện thoại"
-                  className="w-full bg-[#fcfaf6] border border-[#e3dacb] focus:border-[#585535] focus:ring-2 focus:ring-[#585535]/15 rounded-xl py-2.5 pl-10 pr-4 text-[13.5px] text-[#3b3922] placeholder-[#9b967e] outline-none transition"
-                />
-              </div>
+            {/* Địa chỉ Gmail */}
+            <div className="relative">
+              <Mail className="w-[17px] h-[17px] text-[#6e6b4b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type="email"
+                autoComplete="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="Địa chỉ Gmail"
+                className="w-full bg-[#fcfaf6] border border-[#e3dacb] focus:border-[#585535] focus:ring-2 focus:ring-[#585535]/15 rounded-xl py-2.5 pl-10 pr-4 text-[13.5px] text-[#3b3922] placeholder-[#9b967e] outline-none transition"
+              />
+            </div>
 
-              {/* Địa chỉ Gmail */}
-              <div className="relative">
-                <Mail className="w-[17px] h-[17px] text-[#6e6b4b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="Địa chỉ Gmail nhận mã xác thực"
-                  className="w-full bg-[#fcfaf6] border border-[#e3dacb] focus:border-[#585535] focus:ring-2 focus:ring-[#585535]/15 rounded-xl py-2.5 pl-10 pr-4 text-[13.5px] text-[#3b3922] placeholder-[#9b967e] outline-none transition"
-                />
-              </div>
+            {/* Mật khẩu */}
+            <div className="relative">
+              <Lock className="w-[17px] h-[17px] text-[#6e6b4b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                type={showPassword ? 'text' : 'password'}
+                autoComplete="new-password"
+                required
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Mật khẩu (tối thiểu 6 ký tự)"
+                className="w-full bg-[#fcfaf6] border border-[#e3dacb] focus:border-[#585535] focus:ring-2 focus:ring-[#585535]/15 rounded-xl py-2.5 pl-10 pr-10 text-[13.5px] text-[#3b3922] placeholder-[#9b967e] outline-none transition"
+              />
+              <button
+                type="button"
+                onClick={() => setShowPassword(!showPassword)}
+                aria-label="Hiện hoặc ẩn mật khẩu"
+                className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#6e6b4b] hover:text-[#47452a] cursor-pointer"
+              >
+                {showPassword ? <EyeOff className="w-[17px] h-[17px]" /> : <Eye className="w-[17px] h-[17px]" />}
+              </button>
+            </div>
 
-              {/* Mật khẩu */}
+            {/* Nhập lại mật khẩu */}
+            <div>
               <div className="relative">
                 <Lock className="w-[17px] h-[17px] text-[#6e6b4b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
-                  type={showPassword ? 'text' : 'password'}
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  autoComplete="new-password"
                   required
                   minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Mật khẩu (tối thiểu 6 ký tự)"
-                  className="w-full bg-[#fcfaf6] border border-[#e3dacb] focus:border-[#585535] focus:ring-2 focus:ring-[#585535]/15 rounded-xl py-2.5 pl-10 pr-10 text-[13.5px] text-[#3b3922] placeholder-[#9b967e] outline-none transition"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  placeholder="Nhập lại mật khẩu"
+                  className={`w-full bg-[#fcfaf6] border rounded-xl py-2.5 pl-10 pr-10 text-[13.5px] text-[#3b3922] placeholder-[#9b967e] outline-none transition ${
+                    passwordsMismatch
+                      ? 'border-red-400 focus:border-red-500 focus:ring-2 focus:ring-red-500/15'
+                      : passwordsMatch
+                      ? 'border-[#585535] focus:border-[#585535] focus:ring-2 focus:ring-[#585535]/15'
+                      : 'border-[#e3dacb] focus:border-[#585535] focus:ring-2 focus:ring-[#585535]/15'
+                  }`}
                 />
                 <button
                   type="button"
-                  onClick={() => setShowPassword(!showPassword)}
-                  aria-label="Hiện hoặc ẩn mật khẩu"
+                  onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                  aria-label="Hiện hoặc ẩn mật khẩu nhập lại"
                   className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#6e6b4b] hover:text-[#47452a] cursor-pointer"
                 >
-                  {showPassword ? <EyeOff className="w-[17px] h-[17px]" /> : <Eye className="w-[17px] h-[17px]" />}
+                  {showConfirmPassword ? <EyeOff className="w-[17px] h-[17px]" /> : <Eye className="w-[17px] h-[17px]" />}
                 </button>
               </div>
 
-              {/* Nhập lại mật khẩu */}
-              <div>
-                <div className="relative">
-                  <Lock className="w-[17px] h-[17px] text-[#6e6b4b] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-                  <input
-                    type={showConfirmPassword ? 'text' : 'password'}
-                    required
-                    minLength={6}
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Nhập lại mật khẩu"
-                    className={`w-full bg-[#fcfaf6] border rounded-xl py-2.5 pl-10 pr-10 text-[13.5px] text-[#3b3922] placeholder-[#9b967e] outline-none transition ${
-                      passwordsMismatch
-                        ? 'border-red-400 focus:border-red-500 focus:ring-2 focus:ring-red-500/15'
-                        : passwordsMatch
-                        ? 'border-[#585535] focus:border-[#585535] focus:ring-2 focus:ring-[#585535]/15'
-                        : 'border-[#e3dacb] focus:border-[#585535] focus:ring-2 focus:ring-[#585535]/15'
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowConfirmPassword(!showConfirmPassword)}
-                    aria-label="Hiện hoặc ẩn mật khẩu nhập lại"
-                    className="absolute right-3.5 top-1/2 -translate-y-1/2 text-[#6e6b4b] hover:text-[#47452a] cursor-pointer"
-                  >
-                    {showConfirmPassword ? <EyeOff className="w-[17px] h-[17px]" /> : <Eye className="w-[17px] h-[17px]" />}
-                  </button>
-                </div>
-
-                {passwordsMismatch && (
-                  <p className="text-[11px] text-red-600 mt-1 pl-1">
-                    Mật khẩu nhập lại chưa khớp
-                  </p>
-                )}
-                {passwordsMatch && (
-                  <p className="text-[11px] text-[#585535] mt-1 pl-1">
-                    Mật khẩu đã trùng khớp
-                  </p>
-                )}
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full bg-[#585535] hover:bg-[#464429] disabled:bg-[#99957a] text-white font-medium py-3 rounded-xl text-sm shadow-sm transition cursor-pointer flex items-center justify-center gap-2 mt-1"
-              >
-                <span>{loading ? 'Đang gửi mã OTP...' : 'Nhận mã OTP qua Gmail'}</span>
-                {!loading && <ArrowRight className="w-4 h-4" />}
-              </button>
-            </form>
-          ) : (
-            <form onSubmit={handleVerifyAndRegister} className="space-y-4">
-              <div className="bg-[#fcfaf6] border border-[#e3dacb] rounded-2xl p-4 text-center space-y-3">
-                <p className="text-xs text-[#605d42]">
-                  Nhập 6 chữ số đã gửi đến <strong className="text-[#3b3922]">{email}</strong>
+              {passwordsMismatch && (
+                <p className="text-[11px] text-red-600 mt-1 pl-1">
+                  Mật khẩu nhập lại chưa khớp
                 </p>
+              )}
+              {passwordsMatch && (
+                <p className="text-[11px] text-[#585535] mt-1 pl-1">
+                  Mật khẩu đã trùng khớp
+                </p>
+              )}
+            </div>
 
-                <div className="flex justify-center gap-2">
-                  {otpDigits.map((digit, index) => (
-                    <input
-                      key={index}
-                      ref={(el) => (otpRefs.current[index] = el)}
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={6}
-                      value={digit}
-                      onChange={(e) => handleOtpChange(index, e.target.value)}
-                      onKeyDown={(e) => handleOtpKeyDown(index, e)}
-                      className="w-10 h-12 sm:w-11 sm:h-12 text-center text-lg font-bold text-[#3b3922] bg-white border border-[#d6ccb9] focus:border-[#585535] focus:ring-2 focus:ring-[#585535]/20 rounded-xl outline-none transition"
-                    />
-                  ))}
-                </div>
-
-                <div className="pt-1">
-                  {countdown > 0 ? (
-                    <span className="text-[11.5px] text-[#8a8668]">
-                      Gửi lại mã sau <strong>{countdown}s</strong>
-                    </span>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={handleResendOtp}
-                      disabled={loading}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-[#585535] hover:underline cursor-pointer"
-                    >
-                      <RefreshCw className="w-3.5 h-3.5" /> Gửi lại mã OTP
-                    </button>
-                  )}
-                </div>
-              </div>
-
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full bg-[#585535] hover:bg-[#464429] disabled:bg-[#99957a] text-white font-medium py-3 rounded-xl text-sm shadow-sm transition cursor-pointer flex items-center justify-center gap-2"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>{loading ? 'Đang xác thực...' : 'Xác thực & Hoàn tất đăng ký'}</span>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setStep('FORM');
-                  setError('');
-                  setInfoMsg('');
-                }}
-                className="w-full text-xs text-[#6e6b4b] hover:text-[#3b3922] flex items-center justify-center gap-1 py-1 cursor-pointer"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" /> Quay lại chỉnh sửa thông tin
-              </button>
-            </form>
-          )}
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full bg-[#585535] hover:bg-[#464429] disabled:bg-[#99957a] text-white font-medium py-3 rounded-xl text-sm shadow-sm transition cursor-pointer flex items-center justify-center gap-2 mt-1"
+            >
+              <span>{loading ? 'Đang đăng ký...' : 'Đăng ký tài khoản'}</span>
+              {!loading && <ArrowRight className="w-4 h-4" />}
+            </button>
+          </form>
 
           <p className="text-center text-xs text-[#605d42] mt-4">
             Đã có tài khoản?{' '}
@@ -669,4 +494,4 @@ export default function RegisterPage() {
       </div>
     </div>
   );
-}
+} 
