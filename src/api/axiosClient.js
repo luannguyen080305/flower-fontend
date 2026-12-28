@@ -119,6 +119,8 @@
 
 // export default axiosClient;
 
+import axios from "axios";
+
 const API_BASE_URL =
   import.meta.env.VITE_API_BASE_URL || "http://localhost:8081/api";
 
@@ -128,3 +130,5 @@ const axiosClient = axios.create({
     "Content-Type": "application/json",
   },
 });
+
+export default axiosClient;
